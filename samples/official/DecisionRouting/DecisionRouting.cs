@@ -9,7 +9,6 @@
 using System.ClientModel.Primitives;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using System.Text.Json.Serialization;
 using Azure.Identity;
 using Microsoft.Extensions.AI;
 using OpenAI;
@@ -52,8 +51,7 @@ IChatClient deep = chatModel.AsBuilder()
 DecisionDefinition<RouteDecision> routeDefinition = DecisionDefinition<RouteDecision>.Create(
     builder => builder.BinaryProbability(
         result => result.DeepProbability,
-        "Does answering this request need careful, multi-step reasoning, such as math, planning, code, or weighing tradeoffs?"),
-    RoutingJson.Default.Options);
+        "Does answering this request need careful, multi-step reasoning, such as math, planning, code, or weighing tradeoffs?"));
 
 const double DeepThreshold = 0.5;
 IChatClient defaultRoute = deep; // When the decision model cannot judge a request, prefer quality over cost.
@@ -169,8 +167,3 @@ sealed class Totals
     public override string ToString() =>
         $"{_elapsed.TotalSeconds:F1} s; chat tokens {_chatIn} in, {_chatOut} out ({_reasoning} reasoning); decision tokens {_decisionIn} in";
 }
-
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-[JsonSerializable(typeof(RouteDecision))]
-[JsonSerializable(typeof(string))]
-internal sealed partial class RoutingJson : JsonSerializerContext;

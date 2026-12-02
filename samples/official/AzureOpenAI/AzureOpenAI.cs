@@ -9,7 +9,6 @@
 using System.ClientModel.Primitives;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using System.Text.Json.Serialization;
 using Azure.Identity;
 using Microsoft.Extensions.AI;
 using OpenAI;
@@ -48,12 +47,11 @@ DecisionDefinition<TicketDecision> definition = DecisionDefinition<TicketDecisio
             new("medium", "Should be handled today."),
             new("high", "Needs immediate attention."),
         ]);
-    },
-    TicketJson.Default.Options);
+    });
 
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
 
-// 1. Typed JSON state, serialized with the definition's options (TicketJson.Default.Options).
+// 1. Typed JSON state, serialized with the definition's default options (camelCase, enums as strings).
 var ticket = new SupportTicket("T-1001", "I cannot sign in after resetting my password, and my team is blocked.");
 Print("Typed state", await client.GetDecisionAsync(ticket, definition, cancellationToken: deadline.Token));
 
@@ -91,15 +89,9 @@ public sealed record TicketDecision(
     double RefundProbability,
     double Urgency);
 
-[JsonConverter(typeof(JsonStringEnumConverter<TicketCategory>))]
 public enum TicketCategory
 {
     [Description("Payment, invoice, or charge concerns.")] Billing,
     [Description("Product defects, errors, or outages.")] Technical,
     [Description("Sign-in, profile, or account access.")] Account,
 }
-
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-[JsonSerializable(typeof(SupportTicket))]
-[JsonSerializable(typeof(TicketDecision))]
-internal sealed partial class TicketJson : JsonSerializerContext;

@@ -67,4 +67,10 @@ Tokens: 498 in, 0 out
 
 `DecisionResponse<TResult>` derives from `DecisionResponse`, so `ModelId` and `Usage` are read directly from
 the typed response, and `GetChoiceDistribution` maps a choice question's probabilities to enum values.
+
+The definition uses the default serializer options (`AIJsonUtilities.DefaultOptions`): state is sent camelCase
+(`id`, `text`) and enums bind by name, with no `JsonSerializerContext` or `[JsonConverter]`. That relies on
+reflection-based JSON, which is why the file sets `PublishAot=false`. Without it, `DecisionDefinition.Create`
+throws `NotSupportedException` ("JsonTypeInfo metadata for type 'TicketDecision' was not provided..."). For
+Native AOT, pass options from a source-generated `JsonSerializerContext` to `Create`.
 [Decision API behaviors](../DecisionBehaviors/README.md) covers more of the API against the same deployment.
