@@ -27,7 +27,7 @@ projects in this checkout; do not try `#:package DecisionInference.Julia`.
 | [Reasoning budget](scenarios/ReasoningBudget/README.md) | Two sequential Jeeves calls | The same authorized endpoint | Finite thinking budget, reported usage and distinct latency metrics |
 | [Azure OpenAI (proposed MEAI API)](official/AzureOpenAI/README.md) | A decision model deployment such as gpt-6-luna | Packages built locally from dotnet/extensions PRs; Entra identity | The proposed `IDecisionClient`, typed definitions and image input |
 | [Decision API behaviors (proposed MEAI API)](official/DecisionBehaviors/README.md) | The same decision deployment, plus an optional chat deployment | Same as above | Response metadata, null state, unanswered questions, provider errors and decision tools |
-
+| [Decision routing (proposed MEAI API)](official/DecisionRouting/README.md) | A decision deployment routing to a reasoning chat deployment (low vs high effort) | Same as above, plus a chat deployment | `RoutingChatClient` with a decision-model selector; token savings versus routing latency |
 Recommended reading: [problem and first call](../docs/learning/01-from-rules-to-decisions.md),
 Julia, [answers and probabilities](../docs/learning/02-reading-answers.md), Laya,
 then comparison. Read [deployment and evaluation](../docs/learning/03-running-responsibly.md)
