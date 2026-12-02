@@ -12,7 +12,8 @@ dotnet/extensions#7957, against an Azure OpenAI decision deployment. It covers t
   `DecisionUnansweredException`;
 - a provider error that propagates as the OpenAI SDK's `ClientResultException`;
 - decision tools with `FunctionInvokingChatClient`: `AsAIFunction` with its default `EvaluateDecision` name, two
-  decision tools with distinct names, and the untyped `AIFunctionFactory.Create` partial-answer tool.
+  decision tools with distinct names, and the untyped `AIFunctionFactory.Create` partial-answer tool;
+- whether chat models keep the `state` wrapper that `AsAIFunction` declares.
 
 The probe questions in the partial-answer scenarios ask about sensitive attributes, so the service may refuse them.
 Each run reports which questions went unanswered. Nothing is simulated.
@@ -29,14 +30,16 @@ $env:AZURE_OPENAI_CHAT_DEPLOYMENT = "<chat deployment for the tool scenarios>"  
 dotnet run --file samples\official\DecisionBehaviors\DecisionBehaviors.cs
 ```
 
-`--local` runs only the argument checks, with no service call. If `AZURE_OPENAI_CHAT_DEPLOYMENT` is not set, the tool
+`--local` runs only the argument checks, with no service call. `--tool-arguments` runs the argument checks, the tool
+scenarios and the [tool argument shape](#tool-argument-shape) probe. If `AZURE_OPENAI_CHAT_DEPLOYMENT` is not set, the tool
 scenarios are skipped. They use the Responses API (`GetResponsesClient().AsIChatClient`) because Azure OpenAI
 rejects function tools for reasoning models on `/chat/completions`.
 
 ## Example output
 
 This run used `gpt-6-luna` for decisions and `gpt-6.1-sol` for chat, with dotnet/extensions#7796 at `4e9820de2c`
-and dotnet/extensions#7957 at `3bbb83549b`. Long tool arguments and schemas are trimmed here.
+(tool scenarios rerun at `9b1993e762`) and dotnet/extensions#7957 at `3bbb83549b`. Long tool arguments and schemas
+are trimmed here.
 
 ```text
 == Local argument checks
@@ -81,24 +84,54 @@ System.ClientModel.ClientResultException: HTTP 404 (: DeploymentNotFound)
   body: {"error":{"code":"DeploymentNotFound","message":"The API deployment for this resource does not exist. ..."}}
 
 == AsAIFunction with the default name
-Name: EvaluateDecision; schema: {"type":"object","properties":{"state":{...,"type":["object","null"],...}},"required":["state"]}
+Name: EvaluateDecision; schema: {"type":"object","properties":{"state":{"description":"The application state for the declared decision.","type":"object","properties":{"id":{"type":"string"},"text":{"type":"string"}},"required":["id","text"]}},"required":["state"]}
   call EvaluateDecision({"state":{"id":"T-2001","text":"I was charged twice ..."}})
-  result {"category":"Billing","refundProbability":1,"urgency":1.4300000000000002}
-  1 tool call(s); model gpt-6.1-sol; latency 9059 ms; tokens 351 in, 70 out, 421 total
+  result {"category":"Billing","refundProbability":1,"urgency":1.27}
+  1 tool call(s); model gpt-6.1-sol; latency 10403 ms; tokens 332 in, 70 out, 402 total
 
 == Two decision tools with distinct names
   call TriageTicket({"state":{...}})
   call AssessEscalation({"state":{...}})
   result {"category":"Billing","refundProbability":1,"urgency":1.4300000000000002}
-  result {"managerProbability":0.91,"channel":"Email"}
-  2 tool call(s); model gpt-6.1-sol; latency 43514 ms; tokens 550 in, 180 out, 730 total
+  result {"managerProbability":0.9,"channel":"Email"}
+  2 tool call(s); model gpt-6.1-sol; latency 12560 ms; tokens 522 in, 173 out, 695 total
 
 == Untyped partial-answer tool from AIFunctionFactory.Create
 Name: TriageTicket; schema: {"type":"object","properties":{"ticket":{"type":"object",...}},"required":["ticket"]}
   result {"refundProbability":1,"unanswered":[]}
-  1 tool call(s); model gpt-6.1-sol; latency 9773 ms; tokens 277 in, 73 out, 350 total
+  1 tool call(s); model gpt-6.1-sol; latency 11920 ms; tokens 277 in, 74 out, 351 total
 ```
+
+The tool scenarios above were rerun with dotnet/extensions#7796 at `9b1993e762`, which emits a non-nullable `state`
+schema. At `4e9820de2c`, `state` was `["object","null"]` and its strings were `["string","null"]`.
 
 Refusals vary between runs. In an earlier run all three probes were refused. Here the service answered `probe2`,
 so the typed path still threw for the whole request while `Bind` returned the partial result. Decision calls report
 0 output tokens.
+
+## Tool argument shape
+
+`AsAIFunction` declares one `state` parameter that wraps `TState`. Some small models drop that wrapper and send
+`TState`'s properties at the top level, which fails the required `state` argument. `--tool-arguments` checks this
+with a raw Responses client, with no function invocation, a plain system prompt, and no hint about the wrapper. It
+sends five tickets to each deployment in `AZURE_OPENAI_TOOL_PROBE_DEPLOYMENTS`; the last ticket has no ID.
+
+```powershell
+$env:AZURE_OPENAI_TOOL_PROBE_DEPLOYMENTS = "gpt-6.1-sol,gpt-6-luna"
+$env:AZURE_OPENAI_TOOL_PROBE_REQUIRE = "1"  # optional: require a tool call
+dotnet run --file samples\official\DecisionBehaviors\DecisionBehaviors.cs -- --tool-arguments
+```
+
+Two runs at `9b1993e762`, one with automatic tool choice and one with a required tool call:
+
+| Deployment | Tool mode | Wrapped | Flattened | No call | Null fields | ID sent for the ticket without one |
+| --- | --- | --- | --- | --- | --- | --- |
+| gpt-6.1-sol | auto | 4/5 | 0 | 1 | 0 | none (asked for details instead) |
+| gpt-6.1-sol | required | 5/5 | 0 | 0 | 0 | `""` |
+| gpt-6-luna | auto | 5/5 | 0 | 0 | 0 | `""` |
+| gpt-6-luna | required | 5/5 | 0 | 0 | 0 | `"unknown"` |
+
+Neither model flattened the arguments or sent a null field. Both filled a missing required string with a
+placeholder, which then reaches the decision as state. `gpt-6.1-sol` also often rewrote `text` and added its
+own triage notes, for example `"... Triage: billing issue—duplicate charge/refund request; prioritize ..."`, so the
+decision model can see the chat model's conclusions rather than only the customer's words.

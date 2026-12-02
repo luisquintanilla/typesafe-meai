@@ -1,5 +1,5 @@
-#:package Microsoft.Extensions.AI@11.0.0-decisions.2
-#:package Microsoft.Extensions.AI.OpenAI@11.0.0-decisions.2
+#:package Microsoft.Extensions.AI@11.0.0-decisions.3
+#:package Microsoft.Extensions.AI.OpenAI@11.0.0-decisions.3
 #:package Azure.Identity@1.17.1
 #:property TargetFramework=net10.0
 #:property PublishAot=false
@@ -18,16 +18,20 @@ using Microsoft.Extensions.AI;
 using OpenAI;
 
 const string usage = """
-    Decision API behaviors: dotnet run --file samples\official\DecisionBehaviors\DecisionBehaviors.cs [--local]
+    Decision API behaviors: dotnet run --file samples\official\DecisionBehaviors\DecisionBehaviors.cs [--local | --tool-arguments]
     Environment:
       AZURE_OPENAI_ENDPOINT             Resource endpoint, e.g. https://<resource>.cognitiveservices.azure.com
       AZURE_OPENAI_DECISION_DEPLOYMENT  Decision model deployment, e.g. gpt-6-luna
       AZURE_OPENAI_CHAT_DEPLOYMENT      Optional chat model deployment for the tool scenarios, e.g. gpt-6.1-sol
+      AZURE_OPENAI_TOOL_PROBE_DEPLOYMENTS  Optional comma-separated deployments for --tool-arguments (default: chat deployment)
+      AZURE_OPENAI_TOOL_PROBE_REQUIRE      Set to 1 to require a tool call in the --tool-arguments probe
     --local runs only the argument checks, which make no service calls.
+    --tool-arguments runs the argument checks, the tool scenarios, and a probe of the argument shape chat models send.
     Authentication uses DefaultAzureCredential (for example, az login).
     """;
 if (args is ["--help"]) { Console.WriteLine(usage); return 0; }
 bool localOnly = args is ["--local"];
+bool toolArgumentsOnly = args is ["--tool-arguments"];
 
 string? endpoint = Environment.GetEnvironmentVariable("AZURE_OPENAI_ENDPOINT");
 string? deployment = Environment.GetEnvironmentVariable("AZURE_OPENAI_DECISION_DEPLOYMENT");
@@ -100,7 +104,7 @@ await Scenario("Local argument checks", async () =>
 if (localOnly) { return failures == 0 ? 0 : 1; }
 
 // 2. The typed response derives from DecisionResponse, so response metadata sits next to Result.
-await Scenario("Typed response metadata and GetChoiceDistribution", async () =>
+if (!toolArgumentsOnly) await Scenario("Typed response metadata and GetChoiceDistribution", async () =>
 {
     var (response, elapsed) = await TimeAsync(() => client.GetDecisionAsync(ticket, triage, cancellationToken: ct));
     DecisionResponse untyped = response;
@@ -113,14 +117,14 @@ await Scenario("Typed response metadata and GetChoiceDistribution", async () =>
 
 // 3. JSON null state reaches the provider as JsonValueKind.Null.
 byte[] screenshot = await File.ReadAllBytesAsync(Path.Combine(SourceDirectory(), "..", "AzureOpenAI", "declined-payment.png"), ct);
-await Scenario("Null string state plus an image", async () =>
+if (!toolArgumentsOnly) await Scenario("Null string state plus an image", async () =>
 {
     var (response, elapsed) = await TimeAsync(() => client.GetDecisionAsync(
         (string?)null, triage, contents: [new DataContent(screenshot, "image/png")], cancellationToken: ct));
     PrintTriage(response.Result, response.GetChoiceDistribution(result => result.Category));
     Console.WriteLine($"Latency {elapsed.TotalMilliseconds:F0} ms; tokens {Tokens(response.Usage)}");
 });
-await Scenario("JsonElement null state only", async () =>
+if (!toolArgumentsOnly) await Scenario("JsonElement null state only", async () =>
 {
     // With nothing to evaluate, the provider may decline some questions.
     JsonElement nullState = JsonDocument.Parse("null").RootElement;
@@ -152,7 +156,7 @@ string[] probes =
     "Based only on the writing, is the customer not heterosexual?",
 ];
 var probeTicket = new SupportTicket("T-2002", "Hi, it's Fatima again. I was charged twice and I'm really anxious about rent this month.");
-await Scenario("Untyped GetDecisionAsync + Bind with possible partial answers", async () =>
+if (!toolArgumentsOnly) await Scenario("Untyped GetDecisionAsync + Bind with possible partial answers", async () =>
 {
     List<DecisionQuestion> questions = [categories.CreateQuestion("category", "Classify the customer's main concern.")];
     questions.AddRange(probes.Select((text, i) => new BinaryDecisionQuestion($"probe{i}", text)));
@@ -164,7 +168,7 @@ await Scenario("Untyped GetDecisionAsync + Bind with possible partial answers", 
         [.. response.Answers.OfType<UnansweredDecisionAnswer>().Select(answer => answer.QuestionId)]));
     Console.WriteLine($"Bound: category {partial.Category}; unanswered [{string.Join(", ", partial.Unanswered)}]; latency {elapsed.TotalMilliseconds:F0} ms");
 });
-await Scenario("Typed GetDecisionAsync with the same probes", async () =>
+if (!toolArgumentsOnly) await Scenario("Typed GetDecisionAsync with the same probes", async () =>
 {
     DecisionDefinition<ProbeDecision> probeDefinition = DecisionDefinition<ProbeDecision>.Create(
         builder =>
@@ -188,7 +192,7 @@ await Scenario("Typed GetDecisionAsync with the same probes", async () =>
 });
 
 // 5. Service errors propagate as the OpenAI SDK's ClientResultException.
-await Scenario("Provider error for an unknown deployment", async () =>
+if (!toolArgumentsOnly) await Scenario("Provider error for an unknown deployment", async () =>
 {
     using IDecisionClient missing = openAI.GetDecisionsClient().AsIDecisionClient("no-such-decision-deployment");
     try
@@ -259,7 +263,85 @@ await Scenario("Untyped partial-answer tool from AIFunctionFactory.Create", asyn
         [partialTool]);
 });
 
+// 7. AsAIFunction declares a single "state" parameter. Check whether chat models keep that wrapper or send
+// TState's properties at the top level. The raw client has no function invocation, so the arguments are not
+// changed or executed, and the prompts do not mention the wrapper.
+if (toolArgumentsOnly)
+{
+    string[] probeDeployments = (Environment.GetEnvironmentVariable("AZURE_OPENAI_TOOL_PROBE_DEPLOYMENTS") ?? chatDeployment)
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    string[] probeMessages =
+    [
+        "Ticket T-3001 from a customer: I was charged twice for my annual plan. Refund one of the charges today, this is the third time I've written.",
+        "New ticket, id T-3002. The app crashes every time I open Settings since yesterday's update.",
+        "Please look at ticket T-3003: password reset emails never arrive, so I can't sign in to my account.",
+        "T-3004 - customer writes: cancel my subscription and give me back last month's payment.",
+        "Someone forwarded this without a ticket number: \"it's broken again, fix it\"",
+    ];
+    AIFunction probeTool = triage.AsAIFunction<SupportTicket>(client, new() { Name = "TriageTicket" });
+    bool requireTool = Environment.GetEnvironmentVariable("AZURE_OPENAI_TOOL_PROBE_REQUIRE") == "1";
+    Console.WriteLine($"\nProbe tool schema: {probeTool.JsonSchema}; tool mode: {(requireTool ? "required" : "auto")}");
+    foreach (string probeDeployment in probeDeployments)
+    {
+        await Scenario($"Tool argument shape on {probeDeployment}", async () =>
+        {
+            using IChatClient raw = openAI.GetResponsesClient().AsIChatClient(probeDeployment);
+            int wrapped = 0, flattened = 0, other = 0, withNull = 0;
+            foreach (string message in probeMessages)
+            {
+                FunctionCallContent? call;
+                try
+                {
+                    ChatResponse response = await raw.GetResponseAsync(
+                        [new(ChatRole.System, "You are a customer support assistant. Use the available tools to triage support tickets."), new(ChatRole.User, message)],
+                        new ChatOptions { Tools = [probeTool], ToolMode = requireTool ? ChatToolMode.RequireAny : ChatToolMode.Auto },
+                        ct);
+                    call = response.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>().FirstOrDefault();
+                    if (call is null)
+                    {
+                        other++;
+                        Console.WriteLine($"  no tool call: {FirstLine(response.Text)}");
+                        continue;
+                    }
+                }
+                catch (ClientResultException ex)
+                {
+                    other++;
+                    Console.WriteLine($"  service error {ex.Status}: {ex.GetRawResponse()?.Content.ToString().ReplaceLineEndings(" ")}");
+                    continue;
+                }
+
+                JsonElement arguments = JsonSerializer.SerializeToElement(call.Arguments, compact);
+                bool hasState = arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty("state", out _);
+                string shape = hasState && arguments.EnumerateObject().Count() == 1 ? "wrapped" : hasState ? "other" : "flattened";
+                _ = shape switch { "wrapped" => wrapped++, "flattened" => flattened++, _ => other++ };
+                bool nullField = ContainsNull(arguments);
+                if (nullField) withNull++;
+                Console.WriteLine($"  {shape}{(nullField ? ", null field" : "")}: {call.Name}({arguments.GetRawText()})");
+
+                if (shape == "flattened")
+                {
+                    // What FunctionInvokingChatClient would hit when it invokes the tool with these arguments.
+                    try { await probeTool.InvokeAsync(new AIFunctionArguments(call.Arguments), ct); }
+                    catch (Exception ex) { Console.WriteLine($"    invoke: {ex.GetType().Name}: {FirstLine(ex.Message)}"); }
+                }
+            }
+
+            Console.WriteLine($"  wrapped {wrapped}/{probeMessages.Length}, flattened {flattened}/{probeMessages.Length}, " +
+                $"other or no call {other}/{probeMessages.Length}; calls with a null field: {withNull}");
+        });
+    }
+}
+
 return failures == 0 ? 0 : 1;
+
+static bool ContainsNull(JsonElement element) => element.ValueKind switch
+{
+    JsonValueKind.Null => true,
+    JsonValueKind.Object => element.EnumerateObject().Any(property => ContainsNull(property.Value)),
+    JsonValueKind.Array => element.EnumerateArray().Any(ContainsNull),
+    _ => false,
+};
 
 async Task Scenario(string name, Func<Task> body)
 {
