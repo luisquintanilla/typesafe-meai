@@ -85,7 +85,7 @@ static void Print(string label, DecisionResponse<TicketDecision> response)
 public sealed record SupportTicket(string Id, string Text);
 
 public sealed record TicketDecision(
-    [property: Description("Classify the customer's main concern.")] TicketCategory Category,
+    [Description("Classify the customer's main concern.")] TicketCategory Category,
     double RefundProbability,
     double Urgency);
 

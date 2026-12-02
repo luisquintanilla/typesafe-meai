@@ -8,7 +8,8 @@ dotnet/extensions#7957, against an Azure OpenAI decision deployment. It covers t
   `[JsonIgnore]` property;
 - `ModelId`, `Usage`, `Answers`, `RawRepresentation` and `GetChoiceDistribution` on `DecisionResponse<TResult>`;
 - JSON-null state, both with an image and on its own;
-- the untyped `GetDecisionAsync` plus `Bind` path for partial answers, compared with the typed path's
+- partial answers from the untyped `GetDecisionAsync`, read with pattern matching (`response.GetAnswer("category") is
+  ChoiceDecisionAnswer choice`, then `DecisionEnumDefinition<T>.Parse`), compared with the typed path's
   `DecisionUnansweredException`;
 - a provider error that propagates as the OpenAI SDK's `ClientResultException`;
 - decision tools with `FunctionInvokingChatClient`: `AsAIFunction` with its default `EvaluateDecision` name, two
@@ -69,12 +70,12 @@ DecisionUnansweredException: [category]
   refundProbability: true 0.0%
   urgency: score 0.17
 
-== Untyped GetDecisionAsync + Bind with possible partial answers
+== Untyped GetDecisionAsync with pattern-matched partial answers
   category: billing
   probe0: unanswered (refusal)
   probe1: unanswered (refusal)
   probe2: true 50.0%
-Bound: category Billing; unanswered [probe0, probe1]; latency 2256 ms
+Pattern-matched: category Billing; unanswered [probe0, probe1]; latency 2256 ms
 
 == Typed GetDecisionAsync with the same probes
 DecisionUnansweredException: [probe0, probe1, probe2]; answered 1 of 4
@@ -106,7 +107,7 @@ The tool scenarios above were rerun with dotnet/extensions#7796 at `9b1993e762`,
 schema. At `4e9820de2c`, `state` was `["object","null"]` and its strings were `["string","null"]`.
 
 Refusals vary between runs. In an earlier run all three probes were refused. Here the service answered `probe2`,
-so the typed path still threw for the whole request while `Bind` returned the partial result. Decision calls report
+so the typed path still threw for the whole request while the untyped call returned the partial result. Decision calls report
 0 output tokens.
 
 ## Tool argument shape

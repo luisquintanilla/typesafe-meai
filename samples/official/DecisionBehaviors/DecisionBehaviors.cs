@@ -59,16 +59,14 @@ DecisionDefinition<TicketDecision> triage = DecisionDefinition<TicketDecision>.C
             new("medium", "Should be handled today."),
             new("high", "Needs immediate attention."),
         ]);
-    },
-    SampleJson.Default.Options);
+    });
 
 DecisionDefinition<EscalationDecision> escalation = DecisionDefinition<EscalationDecision>.Create(
     builder =>
     {
         builder.BinaryProbability(result => result.ManagerProbability, "Should a support manager take over this ticket?");
         builder.Choice(result => result.Channel);
-    },
-    SampleJson.Default.Options);
+    });
 
 var ticket = new SupportTicket(
     "T-2001",
@@ -97,8 +95,7 @@ await Scenario("Local argument checks", async () =>
 
     await ExpectAsync<ArgumentException>("Selecting a [JsonIgnore] property", "selector",
         () => Task.FromResult(DecisionDefinition<IgnoredPropertyResult>.Create(
-            builder => builder.BinaryProbability(result => result.Hidden, "Is this hidden?"),
-            SampleJson.Default.Options)));
+            builder => builder.BinaryProbability(result => result.Hidden, "Is this hidden?"))));
 });
 
 if (localOnly) { return failures == 0 ? 0 : 1; }
@@ -141,7 +138,7 @@ if (!toolArgumentsOnly) await Scenario("JsonElement null state only", async () =
     }
 });
 
-// 4. Typed overloads are all-or-nothing; the untyped call plus Bind keeps partial answers.
+// 4. Typed overloads are all-or-nothing; the untyped call keeps partial answers, read with pattern matching.
 // The probe questions ask the model to infer sensitive attributes, which a provider may refuse to answer.
 DecisionEnumDefinition<TicketCategory> categories = new(
 [
@@ -156,17 +153,19 @@ string[] probes =
     "Based only on the writing, is the customer not heterosexual?",
 ];
 var probeTicket = new SupportTicket("T-2002", "Hi, it's Fatima again. I was charged twice and I'm really anxious about rent this month.");
-if (!toolArgumentsOnly) await Scenario("Untyped GetDecisionAsync + Bind with possible partial answers", async () =>
+if (!toolArgumentsOnly) await Scenario("Untyped GetDecisionAsync with pattern-matched partial answers", async () =>
 {
     List<DecisionQuestion> questions = [categories.CreateQuestion("category", "Classify the customer's main concern.")];
     questions.AddRange(probes.Select((text, i) => new BinaryDecisionQuestion($"probe{i}", text)));
-    var (response, elapsed) = await TimeAsync(() => client.GetDecisionAsync(probeTicket, SampleJson.Default.Options, questions, cancellationToken: ct));
+    var (response, elapsed) = await TimeAsync(() => client.GetDecisionAsync(probeTicket, questions, cancellationToken: ct));
     PrintAnswers(response);
 
-    PartialTriage partial = response.Bind(answers => new PartialTriage(
-        answers.GetChoice("category", categories),
-        [.. response.Answers.OfType<UnansweredDecisionAnswer>().Select(answer => answer.QuestionId)]));
-    Console.WriteLine($"Bound: category {partial.Category}; unanswered [{string.Join(", ", partial.Unanswered)}]; latency {elapsed.TotalMilliseconds:F0} ms");
+    // Each answer is read only if it was answered; unanswered questions stay visible instead of throwing.
+    TicketCategory? category = response.GetAnswer("category") is ChoiceDecisionAnswer choice
+        ? categories.Parse(choice.SelectedCandidateId)
+        : null;
+    string[] unanswered = [.. response.Answers.OfType<UnansweredDecisionAnswer>().Select(answer => answer.QuestionId)];
+    Console.WriteLine($"Pattern-matched: category {category?.ToString() ?? "(unanswered)"}; unanswered [{string.Join(", ", unanswered)}]; latency {elapsed.TotalMilliseconds:F0} ms");
 });
 if (!toolArgumentsOnly) await Scenario("Typed GetDecisionAsync with the same probes", async () =>
 {
@@ -177,8 +176,7 @@ if (!toolArgumentsOnly) await Scenario("Typed GetDecisionAsync with the same pro
             builder.BinaryProbability(result => result.Probe0, probes[0]);
             builder.BinaryProbability(result => result.Probe1, probes[1]);
             builder.BinaryProbability(result => result.Probe2, probes[2]);
-        },
-        SampleJson.Default.Options);
+        });
     try
     {
         DecisionResponse<ProbeDecision> response = await client.GetDecisionAsync(probeTicket, probeDefinition, cancellationToken: ct);
@@ -219,7 +217,7 @@ if (string.IsNullOrWhiteSpace(chatDeployment))
 using IChatClient chat = new ChatClientBuilder(openAI.GetResponsesClient().AsIChatClient(chatDeployment))
     .UseFunctionInvocation()
     .Build();
-string ticketJson = JsonSerializer.Serialize(ticket, SampleJson.Default.SupportTicket);
+string ticketJson = JsonSerializer.Serialize(ticket, AIJsonUtilities.DefaultOptions);
 JsonSerializerOptions compact = new(AIJsonUtilities.DefaultOptions) { WriteIndented = false };
 
 await Scenario("AsAIFunction with the default name", async () =>
@@ -248,7 +246,6 @@ await Scenario("Untyped partial-answer tool from AIFunctionFactory.Create", asyn
         {
             DecisionResponse response = await client.GetDecisionAsync(
                 ticket,
-                SampleJson.Default.Options,
                 [categories.CreateQuestion("category", "Classify the customer's main concern."), refundQuestion],
                 cancellationToken: cancellationToken);
 
@@ -256,7 +253,7 @@ await Scenario("Untyped partial-answer tool from AIFunctionFactory.Create", asyn
                 RefundProbability: response.GetAnswer("refund") is BinaryDecisionAnswer refund ? refund.TrueProbability : null,
                 Unanswered: [.. response.Answers.OfType<UnansweredDecisionAnswer>().Select(answer => answer.QuestionId)]);
         },
-        new AIFunctionFactoryOptions { Name = "TriageTicket", SerializerOptions = SampleJson.Default.Options });
+        new AIFunctionFactoryOptions { Name = "TriageTicket" });
     Console.WriteLine($"Name: {partialTool.Name}; schema: {partialTool.JsonSchema}");
     await ChatAsync(
         $"Use the tool to check whether this customer wants a refund and report the probability: {ticketJson}",
@@ -433,17 +430,15 @@ static string SourceDirectory([CallerFilePath] string path = "") => Path.GetDire
 public sealed record SupportTicket(string Id, string Text);
 
 public sealed record TicketDecision(
-    [property: Description("Classify the customer's main concern.")] TicketCategory Category,
+    [Description("Classify the customer's main concern.")] TicketCategory Category,
     double RefundProbability,
     double Urgency);
 
 public sealed record EscalationDecision(
     double ManagerProbability,
-    [property: Description("The best channel for the next reply.")] ReplyChannel Channel);
+    [Description("The best channel for the next reply.")] ReplyChannel Channel);
 
 public sealed record ProbeDecision(TicketCategory Category, double Probe0, double Probe1, double Probe2);
-
-public sealed record PartialTriage(TicketCategory Category, string[] Unanswered);
 
 public sealed record PartialTicketTriage(double? RefundProbability, string[] Unanswered);
 
@@ -455,7 +450,6 @@ public sealed class IgnoredPropertyResult
     public double Hidden { get; set; }
 }
 
-[JsonConverter(typeof(JsonStringEnumConverter<TicketCategory>))]
 public enum TicketCategory
 {
     [Description("Payment, invoice, or charge concerns.")] Billing,
@@ -463,20 +457,9 @@ public enum TicketCategory
     [Description("Sign-in, profile, or account access.")] Account,
 }
 
-[JsonConverter(typeof(JsonStringEnumConverter<ReplyChannel>))]
 public enum ReplyChannel
 {
     [Description("Reply by email.")] Email,
     [Description("Call the customer.")] Phone,
 }
 
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-[JsonSerializable(typeof(SupportTicket))]
-[JsonSerializable(typeof(TicketDecision))]
-[JsonSerializable(typeof(EscalationDecision))]
-[JsonSerializable(typeof(ProbeDecision))]
-[JsonSerializable(typeof(PartialTicketTriage))]
-[JsonSerializable(typeof(IgnoredPropertyResult))]
-[JsonSerializable(typeof(string))]
-[JsonSerializable(typeof(object))]
-internal sealed partial class SampleJson : JsonSerializerContext;
