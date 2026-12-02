@@ -1,5 +1,5 @@
-#:package Microsoft.Extensions.AI@11.0.0-decisions.1
-#:package Microsoft.Extensions.AI.OpenAI@11.0.0-decisions.1
+#:package Microsoft.Extensions.AI@11.0.0-decisions.2
+#:package Microsoft.Extensions.AI.OpenAI@11.0.0-decisions.2
 #:package Azure.Identity@1.17.1
 #:property TargetFramework=net10.0
 #:property PublishAot=false
@@ -72,16 +72,16 @@ static string SourceDirectory([CallerFilePath] string path = "") => Path.GetDire
 static void Print(string label, DecisionResponse<TicketDecision> response)
 {
     TicketDecision decision = response.Result;
-    Console.WriteLine($"== {label} (model {response.Response.ModelId})");
+    Console.WriteLine($"== {label} (model {response.ModelId})");
     Console.WriteLine($"Category: {decision.Category}");
-    foreach (var (category, probability) in response.GetDistribution(result => result.Category))
+    foreach (var (category, probability) in response.GetChoiceDistribution(result => result.Category))
     {
         Console.WriteLine($"  {category,-10} {probability:P1}");
     }
 
     Console.WriteLine($"Refund probability: {decision.RefundProbability:P1}");
     Console.WriteLine($"Expected urgency (0=low, 2=high): {decision.Urgency:F2}");
-    Console.WriteLine($"Tokens: {response.Response.Usage?.InputTokenCount} in, {response.Response.Usage?.OutputTokenCount} out");
+    Console.WriteLine($"Tokens: {response.Usage?.InputTokenCount} in, {response.Usage?.OutputTokenCount} out");
 }
 
 public sealed record SupportTicket(string Id, string Text);

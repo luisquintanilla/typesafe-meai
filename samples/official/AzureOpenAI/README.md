@@ -28,8 +28,9 @@ checked out in two worktrees, run `restore.cmd` once, then from this repository'
 ```
 
 The script checks that both worktrees contain the same `Microsoft.Extensions.AI.Abstractions` code and
-writes `11.0.0-decisions.1` packages to the ignored `artifacts\official-feed` folder. [NuGet.config](../NuGet.config)
-in `samples\official` reads that feed.
+writes `11.0.0-decisions.2` packages to the ignored `artifacts\official-feed` folder. [NuGet.config](../NuGet.config)
+in `samples\official` reads that feed. It also removes that version from the local NuGet cache, so a rebuild is
+picked up. If a checkout has no restored `.dotnet` folder, pass `-DotnetRoot` with an SDK matching its `global.json`.
 
 ## Run
 
@@ -43,7 +44,7 @@ $env:AZURE_OPENAI_DECISION_DEPLOYMENT = "gpt-6-luna"
 dotnet run --file samples\official\AzureOpenAI\AzureOpenAI.cs
 ```
 
-Example output:
+Example output (validated against dotnet/extensions#7796 at `4e9820de2c` and dotnet/extensions#7957 at `3bbb83549b`):
 
 ```text
 == Typed state (model gpt-6-luna)
@@ -52,7 +53,7 @@ Category: Account
   Technical  0.0%
   Account    100.0%
 Refund probability: 0.0%
-Expected urgency (0=low, 2=high): 1.73
+Expected urgency (0=low, 2=high): 1.79
 Tokens: 435 in, 0 out
 == Text + image (model gpt-6-luna)
 Category: Billing
@@ -60,6 +61,10 @@ Category: Billing
   Technical  0.0%
   Account    0.0%
 Refund probability: 19.0%
-Expected urgency (0=low, 2=high): 1.92
+Expected urgency (0=low, 2=high): 1.85
 Tokens: 498 in, 0 out
 ```
+
+`DecisionResponse<TResult>` derives from `DecisionResponse`, so `ModelId` and `Usage` are read directly from
+the typed response, and `GetChoiceDistribution` maps a choice question's probabilities to enum values.
+[Decision API behaviors](../DecisionBehaviors/README.md) covers more of the API against the same deployment.
