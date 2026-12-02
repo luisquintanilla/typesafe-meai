@@ -43,7 +43,7 @@ are not disposed separately because disposing either would dispose the shared cl
 
 ## Run
 
-Uses the locally built `11.0.0-decisions.3` packages; see the
+Uses the locally built `11.0.0-decisions.4` packages; see the
 [Azure OpenAI sample](../AzureOpenAI/README.md) for the feed and Entra setup.
 
 ```powershell
@@ -95,12 +95,23 @@ Routed:    91.3 s; chat tokens 388 in, 1672 out (1047 reasoning); decision token
 High only: 85.7 s; chat tokens 388 in, 2207 out (1584 reasoning); decision tokens 0 in
 ```
 
+A rerun on `11.0.0-decisions.4` (156.7 s wall clock) made the same routing choices (P(deep) 0, 0, 0, 3, 98, 100, 96%,
+image-only to the default). The totals came out the other way:
+
+```text
+Routed:    93.2 s; chat tokens 388 in, 1942 out (1338 reasoning); decision tokens 1324 in
+High only: 62.1 s; chat tokens 388 in, 1460 out (810 reasoning); decision tokens 0 in
+```
+
+Most of the difference is the migration plan, which runs at high effort on both paths: 946 reasoning tokens and 40 s
+routed versus 322 tokens and 19 s high-only. The greeting spent 0 reasoning tokens at high effort this time.
+
 ## What this run shows (and doesn't)
 
 - **Routing was sensible.** Fact, rewrite and greeting scored 0%. The trick
   question, migration plan and coding task scored 95–100%. The borderline
   "Is 1001 prime?" scored 3% and still got a correct answer at low effort.
-- **Fewer chat tokens.** Routed used 535 fewer output tokens (−24%) and 537 fewer
+- **Fewer chat tokens in the first run.** Routed used 535 fewer output tokens (−24%) and 537 fewer
   reasoning tokens (−34%) than high-only. The savings come from easy prompts: at high
   effort the greeting alone spent 148 reasoning tokens and took 7.6 s, versus 0
   reasoning tokens and 3.6 s at low effort.
@@ -109,9 +120,10 @@ High only: 85.7 s; chat tokens 388 in, 2207 out (1584 reasoning); decision token
   time was about 70.6 s against 85.7 s for high-only, so the routing saved roughly
   15 s of chat time and then spent 20.7 s deciding. The decision model also read
   1,324 input tokens (about 190 per call; it reports 0 output tokens).
-- **One run, noisy latency.** The migration plan took 24 s routed and 34 s high-only
-  at the same effort, so per-request timings vary a lot from run to run. Treat the
-  token counts as the more stable signal.
+- **Noisy runs.** The same high-effort migration prompt used 503 and 946 reasoning tokens on the
+  routed path in two runs, and 881 and 322 high-only. That variance outweighed the savings on easy
+  prompts, so the decisions.4 rerun used more tokens routed than high-only. Neither latency nor token
+  totals from one or two runs show a saving; measure over many requests.
 - Routing pays off when the expensive route is much more expensive than the decision
   call: longer conversations, a costlier strong model or larger outputs. For short
   prompts on a fast model, the extra round trip can cost more than it saves. Measure

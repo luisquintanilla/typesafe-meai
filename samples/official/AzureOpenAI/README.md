@@ -28,7 +28,7 @@ checked out in two worktrees, run `restore.cmd` once, then from this repository'
 ```
 
 The script checks that both worktrees contain the same `Microsoft.Extensions.AI.Abstractions` code and
-writes `11.0.0-decisions.3` packages to the ignored `artifacts\official-feed` folder. [NuGet.config](../NuGet.config)
+writes `11.0.0-decisions.4` packages to the ignored `artifacts\official-feed` folder. [NuGet.config](../NuGet.config)
 in `samples\official` reads that feed. It also removes that version from the local NuGet cache, so a rebuild is
 picked up. If a checkout has no restored `.dotnet` folder, pass `-DotnetRoot` with an SDK matching its `global.json`.
 
@@ -44,7 +44,7 @@ $env:AZURE_OPENAI_DECISION_DEPLOYMENT = "gpt-6-luna"
 dotnet run --file samples\official\AzureOpenAI\AzureOpenAI.cs
 ```
 
-Example output (validated against dotnet/extensions#7796 at `9b1993e762` and dotnet/extensions#7957 at `3bbb83549b`):
+Example output (validated against dotnet/extensions#7796 at `04bfd12c69` and dotnet/extensions#7957 at `3bbb83549b`):
 
 ```text
 == Typed state (model gpt-6-luna)
@@ -53,15 +53,15 @@ Category: Account
   Technical  0.0%
   Account    100.0%
 Refund probability: 0.0%
-Expected urgency (0=low, 2=high): 1.79
+Expected urgency (0=low, 2=high): 1.73
 Tokens: 435 in, 0 out
 == Text + image (model gpt-6-luna)
 Category: Billing
   Billing    100.0%
   Technical  0.0%
   Account    0.0%
-Refund probability: 18.0%
-Expected urgency (0=low, 2=high): 1.88
+Refund probability: 19.0%
+Expected urgency (0=low, 2=high): 1.99
 Tokens: 498 in, 0 out
 ```
 

@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$TypedLayerCheckout,
     # dotnet/extensions checkout of the OpenAI decision adapter.
     [Parameter(Mandatory)][string]$OpenAIAdapterCheckout,
-    [string]$Version = "11.0.0-decisions.3",
+    [string]$Version = "11.0.0-decisions.4",
     # Optional SDK root to use instead of each checkout's restored .dotnet directory.
     [string]$DotnetRoot
 )
