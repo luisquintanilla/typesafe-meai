@@ -1,0 +1,6 @@
+<Project>
+  <!-- File apps name their own package versions with #:package directives. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>
