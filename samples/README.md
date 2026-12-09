@@ -28,7 +28,10 @@ projects in this checkout; do not try `#:package DecisionInference.Julia`.
 | [Azure OpenAI (MEAI decision API)](official/AzureOpenAI/README.md) | A decision model deployment such as gpt-6-luna | Microsoft.Extensions.AI 11.1.0 from NuGet; Entra identity | The experimental `IDecisionClient`, typed definitions and image input |
 | [Decision API behaviors (MEAI decision API)](official/DecisionBehaviors/README.md) | The same decision deployment, plus an optional chat deployment | Same as above | Response metadata, null state, unanswered questions, provider errors and decision tools |
 | [Decision routing (MEAI decision API)](official/DecisionRouting/README.md) | A decision deployment routing to a reasoning chat deployment (low vs high effort) | Same as above, plus a chat deployment | `RoutingChatClient` with a decision-model selector; token savings versus routing latency |
-| [Decision judge (MEAI decision API)](official/DecisionJudge/README.md) | The same decision deployment as a judge in the MEAI evaluation reporting workflow | Same as above | `IEvaluator`s built on typed decisions: a 1–5 coherence score and a pass/fail policy check, with probabilities in the HTML report |Recommended reading: [problem and first call](../docs/learning/01-from-rules-to-decisions.md),
+| [Decision judge (MEAI decision API)](official/DecisionJudge/README.md) | The same decision deployment as a judge in the MEAI evaluation reporting workflow | Same as above | `IEvaluator`s built on typed decisions: a 1–5 coherence score and a pass/fail policy check, with probabilities in the HTML report |
+| [Ollama (MEAI decision API)](official/Ollama/README.md) | Local Ollama 0.35.1+ with nimble and clef-flash | Microsoft.Extensions.AI.Abstractions 11.1.0 from NuGet | A second `IDecisionClient` implementation over plain HTTP, with image input |
+
+Recommended reading: [problem and first call](../docs/learning/01-from-rules-to-decisions.md),
 Julia, [answers and probabilities](../docs/learning/02-reading-answers.md), Laya,
 then comparison. Read [deployment and evaluation](../docs/learning/03-running-responsibly.md)
 before connecting real data. No example requires every provider to be installed.
