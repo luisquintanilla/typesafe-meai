@@ -95,9 +95,9 @@ application data; generated artifacts are ignored and should remain private.
 
 ## Reproducible dependency bootstrap
 
-SDK `10.0.401`, MEAI/Abstractions/Evaluation/Reporting/Http.Resilience `10.10.0`,
+SDK `10.0.401`, MEAI/Abstractions/Evaluation/Reporting/Http.Resilience `11.1.0`,
 xUnit v3 `3.2.2`, VSTest SDK `17.14.1`, runner `3.1.5`, and local aieval
-`10.10.0` are pinned. Commit lockfiles; restore in locked mode.
+`11.1.0` are pinned. Commit lockfiles; restore in locked mode.
 
 This machine's NuGet v3 endpoint fails TLS handshake. Official HTTPS NuGet v2
 and CDN work without bypassing certificate checks. Repository configuration
