@@ -36,18 +36,29 @@ try {
     function Assert-Preserved {
         $allowed = @("Directory.Packages.props", "README.md", "samples/README.md", "docs/decision-generator-design.md",
             "src/DecisionInference.SystemOne/DecisionInference.SystemOne.csproj",
-            "src/DecisionInference.Ollama/OllamaDecisionGenerator.cs")
+            "src/DecisionInference.Ollama/OllamaDecisionGenerator.cs",
+            # Intentional Microsoft.Extensions.AI 11.1.0 upgrade after the baseline.
+            ".config/dotnet-tools.json", "docs/architecture.md", "docs/chat-adapter.md",
+            "eng/DecisionProof/Program.cs", "eng/verify-decisions.ps1")
         $tracked = @(git ls-tree -r --name-only $baseline)
         if ($LASTEXITCODE -ne 0) { throw "Exact baseline unavailable." }
-        $protected = @($tracked | Where-Object { $_ -notin $allowed })
+        # Lock files moved with the upgrade; verify.ps1 still restores them in locked mode.
+        $protected = @($tracked | Where-Object { $_ -notin $allowed -and $_ -notlike "*packages.lock.json" })
         & git diff --quiet $baseline -- @protected
         if ($LASTEXITCODE -ne 0) { throw "Protected legacy source, test, graph or lockfile changed." }
         [xml]$before = (git show "${baseline}:Directory.Packages.props") -join "`n"
         if ($LASTEXITCODE -ne 0) { throw "Baseline package pins unavailable." }
         [xml]$after = Get-Content Directory.Packages.props -Raw
+        $upgraded = @{
+            "Microsoft.Extensions.AI" = "11.1.0"; "Microsoft.Extensions.AI.Abstractions" = "11.1.0"
+            "Microsoft.Extensions.AI.Evaluation" = "11.1.0"; "Microsoft.Extensions.AI.Evaluation.Reporting" = "11.1.0"
+            "Microsoft.Extensions.Http.Resilience" = "11.1.0"; "Microsoft.Extensions.TimeProvider.Testing" = "11.1.0"
+            "Microsoft.Extensions.Caching.Memory" = "11.0.1"; "Microsoft.Extensions.Logging.Console" = "11.0.1"
+        }
         foreach ($pin in $before.Project.ItemGroup.PackageVersion) {
             $now = @($after.Project.ItemGroup.PackageVersion | Where-Object Include -eq $pin.Include)
-            if ($now.Count -ne 1 -or $now[0].Version -cne $pin.Version) { throw "Legacy package version changed: $($pin.Include)." }
+            $expectedVersion = if ($upgraded.ContainsKey($pin.Include)) { $upgraded[$pin.Include] } else { $pin.Version }
+            if ($now.Count -ne 1 -or $now[0].Version -cne $expectedVersion) { throw "Legacy package version changed: $($pin.Include)." }
         }
         $sdk = @($after.Project.ItemGroup.PackageVersion | Where-Object Include -eq "OllamaSharp")
         if ($sdk.Count -ne 1 -or $sdk[0].Version -cne "5.5.0") { throw "SDK pin changed." }
@@ -201,7 +212,7 @@ try {
         $legacyAssets = Get-Content $legacyAssetsPath -Raw | ConvertFrom-Json -AsHashtable
         $legacyClosure = @($legacyAssets.libraries.Keys | Sort-Object -CaseSensitive)
         $expectedLegacy = @("DecisionInference.Abstractions/0.1.0-private.1", "DecisionInference.Ollama/0.1.0-private.1",
-            "DecisionInference.SystemOne/0.1.0-private.1", "Microsoft.Extensions.AI.Abstractions/10.10.0")
+            "DecisionInference.SystemOne/0.1.0-private.1", "Microsoft.Extensions.AI.Abstractions/11.1.0")
         if ([string]::Join("`n", $legacyClosure) -cne [string]::Join("`n", ($expectedLegacy | Sort-Object -CaseSensitive))) {
             throw "Original Ollama four-package closure changed."
         }
@@ -257,10 +268,11 @@ try {
         $consumerAssets = Get-Content (Join-Path $consumerRoot "obj\project.assets.json") -Raw | ConvertFrom-Json -AsHashtable
         $closure = @($consumerAssets.libraries.Keys | Sort-Object -CaseSensitive)
         $expected = @("DecisionInference.Abstractions/0.1.0-private.1", "DecisionInference.SystemOne/0.1.0-private.1",
-            "DecisionInference.OllamaSharp/0.1.0-private.1", "OllamaSharp/5.5.0", "Microsoft.Extensions.AI/10.10.0",
-            "Microsoft.Extensions.AI.Abstractions/10.10.0", "Microsoft.Extensions.Caching.Abstractions/10.0.12",
-            "Microsoft.Extensions.DependencyInjection.Abstractions/10.0.12", "Microsoft.Extensions.Logging.Abstractions/10.0.12",
-            "Microsoft.Extensions.Primitives/10.0.12", "System.Numerics.Tensors/10.0.12") | Sort-Object -CaseSensitive
+            "DecisionInference.OllamaSharp/0.1.0-private.1", "OllamaSharp/5.5.0", "Microsoft.Extensions.AI/11.1.0",
+            "Microsoft.Extensions.AI.Abstractions/11.1.0", "Microsoft.Extensions.Caching.Abstractions/11.0.1",
+            "Microsoft.Extensions.DependencyInjection.Abstractions/11.0.1", "Microsoft.Extensions.Logging.Abstractions/11.0.1",
+            "Microsoft.Extensions.Primitives/11.0.1", "System.Diagnostics.DiagnosticSource/11.0.1",
+            "System.Numerics.Tensors/11.0.1") | Sort-Object -CaseSensitive
         if ([string]::Join("`n", $closure) -cne [string]::Join("`n", $expected) -or
             @($consumerAssets.libraries.Values | Where-Object type -eq "project").Count -or
             @($consumerAssets.project.restore.sources.Keys | Where-Object { $_ -cne $feed }).Count -or

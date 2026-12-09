@@ -14,6 +14,18 @@ using DecisionInference.TypeSafe;
 using Julia = DecisionInference.Julia;
 using Microsoft.Extensions.AI;
 using TypeSafe.MEAI;
+// Microsoft.Extensions.AI 11.1.0 ships its own decision types with these names;
+// this proof compares the project-owned DecisionInference contract.
+using BinaryDecisionAnswer = DecisionInference.BinaryDecisionAnswer;
+using BinaryDecisionQuestion = DecisionInference.BinaryDecisionQuestion;
+using ChoiceDecisionAnswer = DecisionInference.ChoiceDecisionAnswer;
+using ChoiceDecisionQuestion = DecisionInference.ChoiceDecisionQuestion;
+using DecisionAnswer = DecisionInference.DecisionAnswer;
+using DecisionCandidate = DecisionInference.DecisionCandidate;
+using DecisionKind = DecisionInference.DecisionKind;
+using DecisionQuestion = DecisionInference.DecisionQuestion;
+using ScoreDecisionAnswer = DecisionInference.ScoreDecisionAnswer;
+using ScoreDecisionQuestion = DecisionInference.ScoreDecisionQuestion;
 
 Console.WriteLine($"{RuntimeInformation.OSDescription}; {RuntimeInformation.ProcessArchitecture}; {RuntimeInformation.FrameworkDescription}");
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(10));

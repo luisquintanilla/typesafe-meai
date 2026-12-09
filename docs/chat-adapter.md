@@ -9,11 +9,12 @@ All commands below run from the **repository root**, not the `docs` directory.
 Companion-document links are absolute so they also work when this guide is
 embedded as `README.md` in either private chat package.
 
-**Unofficial, private proof of concept. Not a Microsoft or TypeSafe SDK and not
-production certified.** No license or public publishing decision has been made.
-No live inference is performed by the offline proof.
+**Unofficial proof of concept. Not a Microsoft or TypeSafe SDK and not
+production certified.** This is a personal sample/validation repository; it is
+not supported and its APIs may change or disappear at any time. No live
+inference is performed by the offline proof.
 
-Targets .NET 10 and pinned published MEAI 10.10.0. Jev is a constrained native
+Targets .NET 10 and pinned published MEAI 11.1.0. Jev is a constrained native
 decision provider, not a conversational text generator. Noul, Choice and Score
 answers retain their complete distributions, server confidences, fractional
 indices, legends, model, usage and additive fields in **JevResultContent**, an
