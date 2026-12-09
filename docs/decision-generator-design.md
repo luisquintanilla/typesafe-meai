@@ -38,7 +38,7 @@ is preserved.
 pinned to [cc4069396f3ad2c370c53eed2e4a42ac13adab84](https://github.com/ollama/ollama/tree/cc4069396f3ad2c370c53eed2e4a42ac13adab84).
 It references SystemOne, not Ollaya, Jeeves, OllamaSharp, a chat client or a
 native runtime. SystemOne in turn references Abstractions and the retained
-MEAI.Abstractions 10.10.0. The [quickstart](../samples/quickstarts/Ollama/README.md)
+MEAI.Abstractions 11.1.0. The [quickstart](../samples/quickstarts/Ollama/README.md)
 and [beginner lesson](learning/05-ollama-decisions.md) cover all three kinds.
 Construction/help/configuration do not call a daemon. There is no discovery,
 installation, pull, restart, Python/Qevi port or new input/media API.
@@ -425,7 +425,7 @@ counters; there is no current native response ID to expose.
 
 | Library | Direct dependencies beyond the shared contract | Capability |
 |---|---|---|
-| Abstractions | MEAI.Abstractions 10.10.0 (`UsageDetails`, `AdditionalPropertiesDictionary`) | Contract only |
+| Abstractions | MEAI.Abstractions 11.1.0 (`UsageDetails`, `AdditionalPropertiesDictionary`) | Contract only |
 | SystemOne | Shared contract only | Internal wire/HTTP code, no exported framework |
 | TypeSafe | SystemOne | Binary/Choice/Score native wire; selected model may reject |
 | Ollaya | SystemOne | Audited NLI/GLiClass profiles; per-model checks, unknown static capabilities |
@@ -442,7 +442,7 @@ joins old and new APIs. No new library references the chat implementation or
 libraries; there are no DataViews, estimators, `Fit`, or ML.NET persistence.
 New central entries are scoped to `Decision*` projects: otherwise adding
 Tensors centrally changes the classification in existing transitive lockfiles.
-The combined host resolves Tensors 10.0.12 through the unchanged chat graph;
+The combined host resolves Tensors 11.0.1 through the unchanged chat graph;
 the independent Laya/Qwen/Julia libraries resolve their 10.0.9 pin.
 TensorSharp.Models has a substantial transitive media/native/backend graph;
 the experiment does not hide that cost by counting only direct dependencies.

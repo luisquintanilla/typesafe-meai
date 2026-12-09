@@ -1,6 +1,6 @@
-# Azure OpenAI decisions with the proposed Microsoft.Extensions.AI APIs
+# Azure OpenAI decisions with the Microsoft.Extensions.AI decision APIs
 
-This sample uses the decision APIs proposed in
+This sample uses the decision APIs released in Microsoft.Extensions.AI 11.1.0, first proposed in
 [dotnet/extensions#7764](https://github.com/dotnet/extensions/issues/7764), rather than this
 repository's own `DecisionInference` types:
 
@@ -11,30 +11,21 @@ repository's own `DecisionInference` types:
 - the `AsIDecisionClient` adapter from `Microsoft.Extensions.AI.OpenAI`
   ([dotnet/extensions#7957](https://github.com/dotnet/extensions/pull/7957))
 
-The APIs are experimental, unreleased and may change. The packages are built locally from those pull requests.
+The APIs are experimental (diagnostic `MEAI001`; the OpenAI decisions client also reports `OPENAI001`) and may change.
 
 It asks a decision model deployment to classify a support ticket twice: once from typed JSON state and
 once from text state plus [an image](declined-payment.png) passed as contents.
 
-## Build the packages
+## Packages
 
-Clone dotnet/extensions with the typed-layer branch (#7796) and the OpenAI adapter branch (#7957)
-checked out in two worktrees, run `restore.cmd` once, then from this repository's root:
-
-```powershell
-.\eng\build-official-decision-packages.ps1 `
-    -TypedLayerCheckout <path-to-#7796-worktree> `
-    -OpenAIAdapterCheckout <path-to-#7957-worktree>
-```
-
-The script checks that both worktrees contain the same `Microsoft.Extensions.AI.Abstractions` code and
-writes `11.0.0-decisions.1` packages to the ignored `artifacts\official-feed` folder. [NuGet.config](../NuGet.config)
-in `samples\official` reads that feed.
+The file app restores Microsoft.Extensions.AI and Microsoft.Extensions.AI.OpenAI 11.1.0 (which brings in
+OpenAI 2.15.0) and Azure.Identity from nuget.org through its `#:package` directives. It suppresses `MEAI001` and
+`OPENAI001` with `#:property NoWarn`. No local package feed is needed.
 
 ## Run
 
-The sample needs an Azure OpenAI (Foundry) resource with a decision model deployment, such as
-`gpt-6-luna`, and an identity that `DefaultAzureCredential` can use (for example, `az login`)
+The sample needs an Azure OpenAI (Foundry) resource with a `gpt-6-luna` deployment
+(the decision model that the Azure OpenAI decisions API supports), and an identity that `DefaultAzureCredential` can use (for example, `az login`)
 with access to it. No keys are used.
 
 ```powershell
@@ -43,7 +34,7 @@ $env:AZURE_OPENAI_DECISION_DEPLOYMENT = "gpt-6-luna"
 dotnet run --file samples\official\AzureOpenAI\AzureOpenAI.cs
 ```
 
-Example output:
+Example output (validated against dotnet/extensions#7796 at `04bfd12c69` and dotnet/extensions#7957 at `3bbb83549b`):
 
 ```text
 == Typed state (model gpt-6-luna)
@@ -60,6 +51,16 @@ Category: Billing
   Technical  0.0%
   Account    0.0%
 Refund probability: 19.0%
-Expected urgency (0=low, 2=high): 1.92
+Expected urgency (0=low, 2=high): 1.99
 Tokens: 498 in, 0 out
 ```
+
+`DecisionResponse<TResult>` derives from `DecisionResponse`, so `ModelId` and `Usage` are read directly from
+the typed response, and `GetChoiceDistribution` maps a choice question's probabilities to enum values.
+
+The definition uses the default serializer options (`AIJsonUtilities.DefaultOptions`): state is sent camelCase
+(`id`, `text`) and enums bind by name, with no `JsonSerializerContext` or `[JsonConverter]`. That relies on
+reflection-based JSON, which is why the file sets `PublishAot=false`. Without it, `DecisionDefinition.Create`
+throws `NotSupportedException` ("JsonTypeInfo metadata for type 'TicketDecision' was not provided..."). For
+Native AOT, pass options from a source-generated `JsonSerializerContext` to `Create`.
+[Decision API behaviors](../DecisionBehaviors/README.md) covers more of the API against the same deployment.

@@ -11,8 +11,8 @@ public sealed class OllamaDecisionClientTests
     private static readonly DecisionQuestion[] Questions =
     [
         new BinaryDecisionQuestion("refund", "Is a refund requested?", trueDescription: "A refund is requested", falseDescription: "No refund"),
-        new ChoiceDecisionQuestion("team", "Which team should handle this?", [new("billing", "Payments"), new("technical", "Software problems")]),
-        new ScoreDecisionQuestion("urgency", "How urgent is this?", [new("low", "Routine"), new("medium", "Soon"), new("high", "Immediate")]),
+        new ChoiceDecisionQuestion("team", [new("billing", "Payments"), new("technical", "Software problems")], "Which team should handle this?"),
+        new ScoreDecisionQuestion("urgency", [new("low", "Routine"), new("medium", "Soon"), new("high", "Immediate")], "How urgent is this?"),
     ];
 
     // Answers are deliberately out of request order, and probabilities out of candidate order.
@@ -30,13 +30,26 @@ public sealed class OllamaDecisionClientTests
         }
         """;
 
+    private static DecisionRequest Request(JsonElement? state, IReadOnlyList<DecisionQuestion> questions, IList<AIContent>? contents = null) =>
+        new(questions) { State = state, Contents = contents };
+
+    [Fact]
+    public async Task ThrowsArgumentExceptionForRequestWithoutStateOrContents()
+    {
+        var handler = new FakeHandler(AllAnswers);
+        using var client = new OllamaDecisionClient(defaultModelId: "nimble", httpClient: new HttpClient(handler));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => Ask(client, Request(null, Questions)));
+        Assert.Null(handler.Body);
+    }
+
     [Fact]
     public async Task MapsJsonStateAndQuestionsToOllamaRequest()
     {
         var handler = new FakeHandler(AllAnswers);
         using var client = new OllamaDecisionClient(new Uri("http://ollama.test:11434"), "nimble", new HttpClient(handler));
 
-        await Ask(client, new DecisionRequest(JsonDocument.Parse("""{"ticket":"Charged twice"}""").RootElement, Questions));
+        await Ask(client, Request(JsonDocument.Parse("""{"ticket":"Charged twice"}""").RootElement, Questions));
 
         Assert.Equal(new Uri("http://ollama.test:11434/v1/systemone"), handler.RequestUri);
         JsonNode expected = JsonNode.Parse("""
@@ -62,7 +75,7 @@ public sealed class OllamaDecisionClientTests
         var raw = new JsonObject { ["keep_alive"] = "10m", ["model"] = "ignored" };
 
         await Ask(client, 
-            new DecisionRequest(null, [Questions[0]], [new TextContent("The customer wrote: "), new DataContent(png, "image/png"), new TextContent("refund please")]),
+            Request(null, [Questions[0]], [new TextContent("The customer wrote: "), new DataContent(png, "image/png"), new TextContent("refund please")]),
             new DecisionOptions { ModelId = "clef", RawRepresentationFactory = _ => raw });
 
         Assert.Equal(new Uri("http://localhost:11434/v1/systemone"), handler.RequestUri);
@@ -78,7 +91,7 @@ public sealed class OllamaDecisionClientTests
     {
         using var client = new OllamaDecisionClient(defaultModelId: "nimble", httpClient: new HttpClient(new FakeHandler(AllAnswers)));
 
-        DecisionResponse response = await Ask(client, new DecisionRequest(JsonDocument.Parse("\"Charged twice\"").RootElement, Questions));
+        DecisionResponse response = await Ask(client, Request(JsonDocument.Parse("\"Charged twice\"").RootElement, Questions));
 
         Assert.Equal(["refund", "team", "urgency"], response.Answers.Select(a => a.QuestionId));
         Assert.Equal(0.9, Assert.IsType<BinaryDecisionAnswer>(response.Answers[0]).TrueProbability);
@@ -106,22 +119,22 @@ public sealed class OllamaDecisionClientTests
     [InlineData("""{"answers":{"refund":{"type":"noul","noul":0.5},"extra":{"type":"noul","noul":0.5}}}""")]
     [InlineData("""{"answers":{"refund":{"type":"noul","noul":1.5}}}""")]
     [InlineData("""not json""")]
-    public async Task ThrowsProtocolExceptionForMismatchedAnswers(string json)
+    public async Task ThrowsInvalidOperationForMismatchedAnswers(string json)
     {
         using var client = new OllamaDecisionClient(defaultModelId: "nimble", httpClient: new HttpClient(new FakeHandler(json)));
 
-        await Assert.ThrowsAsync<DecisionProtocolException>(() =>
-            Ask(client, new DecisionRequest(JsonDocument.Parse("\"text\"").RootElement, [Questions[0]])));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Ask(client, Request(JsonDocument.Parse("\"text\"").RootElement, [Questions[0]])));
     }
 
     [Fact]
-    public async Task ThrowsProtocolExceptionForUnrequestedCandidate()
+    public async Task ThrowsInvalidOperationForUnrequestedCandidate()
     {
         const string json = """{"answers":{"team":{"type":"choice","choice":"billing","probabilities":{"billing":0.5,"sales":0.5}}}}""";
         using var client = new OllamaDecisionClient(defaultModelId: "nimble", httpClient: new HttpClient(new FakeHandler(json)));
 
-        await Assert.ThrowsAsync<DecisionProtocolException>(() =>
-            Ask(client, new DecisionRequest(JsonDocument.Parse("\"text\"").RootElement, [Questions[1]])));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Ask(client, Request(JsonDocument.Parse("\"text\"").RootElement, [Questions[1]])));
     }
 
     public static TheoryData<AIContent[]> UnsupportedContents => new()
@@ -139,7 +152,7 @@ public sealed class OllamaDecisionClientTests
         using var client = new OllamaDecisionClient(defaultModelId: "clef", httpClient: new HttpClient(handler));
 
         await Assert.ThrowsAsync<NotSupportedException>(() =>
-            Ask(client, new DecisionRequest(JsonDocument.Parse("\"text\"").RootElement, Questions, contents)));
+            Ask(client, Request(JsonDocument.Parse("\"text\"").RootElement, Questions, contents)));
         Assert.Null(handler.Body);
     }
 
@@ -150,26 +163,25 @@ public sealed class OllamaDecisionClientTests
         JsonElement state = JsonDocument.Parse("\"text\"").RootElement;
 
         await Assert.ThrowsAsync<NotSupportedException>(() =>
-            Ask(client, new DecisionRequest(state, Questions, [new TextContent("more text")])));
+            Ask(client, Request(state, Questions, [new TextContent("more text")])));
         await Assert.ThrowsAsync<NotSupportedException>(() =>
-            Ask(client, new DecisionRequest(null, Questions, [new DataContent(new byte[] { 1 }, "image/png")])));
+            Ask(client, Request(null, Questions, [new DataContent(new byte[] { 1 }, "image/png")])));
         await Assert.ThrowsAsync<NotSupportedException>(() =>
-            Ask(client, new DecisionRequest(state, [new ChoiceDecisionQuestion("team", (string?)null, [new("a", "A"), new("b", "B")])])));
+            Ask(client, Request(state, [new ChoiceDecisionQuestion("team", [new("a", "A"), new("b", "B")], (string?)null)])));
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.NotFound, false)]
-    [InlineData(HttpStatusCode.BadRequest, false)]
-    [InlineData(HttpStatusCode.TooManyRequests, true)]
-    [InlineData(HttpStatusCode.InternalServerError, true)]
-    public async Task MapsHttpErrorsToClientException(HttpStatusCode status, bool transient)
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task ThrowsHttpRequestExceptionForHttpErrors(HttpStatusCode status)
     {
         var handler = new FakeHandler("""{"error":"model 'nimble' not found"}""", status);
         using var client = new OllamaDecisionClient(defaultModelId: "nimble", httpClient: new HttpClient(handler));
 
-        var ex = await Assert.ThrowsAsync<DecisionClientException>(() =>
-            Ask(client, new DecisionRequest(JsonDocument.Parse("\"text\"").RootElement, Questions)));
-        Assert.Equal(transient, ex.IsTransient);
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            Ask(client, Request(JsonDocument.Parse("\"text\"").RootElement, Questions)));
+        Assert.Equal(status, ex.StatusCode);
         Assert.Contains("model 'nimble' not found", ex.Message);
     }
 

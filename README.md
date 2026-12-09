@@ -118,3 +118,9 @@ The earlier `IChatClient` experiment remains intact and useful for its distinct
 chat/schema/tool integration purpose. Its [preserved guide](docs/chat-adapter.md)
 documents that API, original sample, constraints and verification commands;
 the two legacy chat packages continue embedding that guide as their README.
+
+## License
+
+This is a personal sample/validation repository. It is not a Microsoft product,
+is not supported, and its APIs may change or disappear at any time. Licensed
+under the [MIT License](LICENSE).

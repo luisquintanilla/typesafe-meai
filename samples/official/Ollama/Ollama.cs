@@ -34,18 +34,18 @@ DecisionQuestion[] questions =
     new BinaryDecisionQuestion("refund", "Is the customer asking for a refund?",
         trueDescription: "The customer explicitly wants money back.",
         falseDescription: "The customer wants something other than a refund."),
-    new ChoiceDecisionQuestion("category", "Classify the customer's main concern.",
+    new ChoiceDecisionQuestion("category",
     [
         new("billing", "Payment, invoice, or charge concerns."),
         new("technical", "Product defects, errors, or outages."),
         new("account", "Sign-in, profile, or account access."),
-    ]),
-    new ScoreDecisionQuestion("urgency", "How urgent is this ticket?",
+    ], "Classify the customer's main concern."),
+    new ScoreDecisionQuestion("urgency",
     [
         new("low", "Can wait for normal processing."),
         new("medium", "Should be handled today."),
         new("high", "Needs immediate attention."),
-    ]),
+    ], "How urgent is this ticket?"),
 ];
 
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(5));
@@ -83,7 +83,7 @@ static void Print(string label, DecisionResponse response)
                 PrintDistribution(choice.Probabilities);
                 break;
             case ScoreDecisionAnswer score:
-                Console.WriteLine($"{score.QuestionId}: expected score {score.ExpectedScore:F2} (0=low, 2=high){Confidence(score)}");
+                Console.WriteLine($"{score.QuestionId}: expected score {score.Score:F2} (0=low, 2=high){Confidence(score)}");
                 PrintDistribution(score.Probabilities);
                 break;
             case UnansweredDecisionAnswer unanswered:

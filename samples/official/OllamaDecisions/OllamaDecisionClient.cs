@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -51,6 +50,10 @@ public sealed class OllamaDecisionClient : IDecisionClient
         DecisionRequest request, DecisionOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (request.State is null && request.Contents.Count == 0)
+        {
+            throw new ArgumentException("The request must provide State, nonempty Contents, or both.", nameof(request));
+        }
 
         JsonObject body = ToOllamaRequest(request, options);
         using HttpRequestMessage message = new(HttpMethod.Post, _requestUri)
@@ -58,25 +61,15 @@ public sealed class OllamaDecisionClient : IDecisionClient
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
         };
 
-        string json;
-        try
+        // Transport failures and timeouts propagate unchanged, as they do for IChatClient implementations.
+        using HttpResponseMessage response = await _httpClient.SendAsync(message, cancellationToken).ConfigureAwait(false);
+        string json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
         {
-            using HttpResponseMessage response = await _httpClient.SendAsync(message, cancellationToken).ConfigureAwait(false);
-            json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new DecisionClientException(
-                    $"Ollama returned {(int)response.StatusCode} ({response.StatusCode}): {GetErrorMessage(json)}",
-                    isTransient: IsTransient(response.StatusCode));
-            }
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new DecisionClientException($"The Ollama request failed: {ex.Message}", isTransient: true, ex);
-        }
-        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new DecisionClientException("The Ollama request timed out.", isTransient: true, ex);
+            throw new HttpRequestException(
+                $"Ollama returned {(int)response.StatusCode} ({response.StatusCode}): {GetErrorMessage(json)}",
+                inner: null,
+                response.StatusCode);
         }
 
         return FromOllamaResponse(request, json);
@@ -103,8 +96,6 @@ public sealed class OllamaDecisionClient : IDecisionClient
             _httpClient.Dispose();
         }
     }
-
-    private static bool IsTransient(HttpStatusCode status) => (int)status is 408 or 429 or >= 500;
 
     private static string GetErrorMessage(string json)
     {
@@ -247,7 +238,7 @@ public sealed class OllamaDecisionClient : IDecisionClient
         return result;
     }
 
-    private static string ToText(IReadOnlyList<AIContent> contents, string usage)
+    private static string ToText(IList<AIContent> contents, string usage)
     {
         StringBuilder builder = new();
         foreach (AIContent content in contents)
@@ -273,13 +264,13 @@ public sealed class OllamaDecisionClient : IDecisionClient
         }
         catch (JsonException ex)
         {
-            throw new DecisionProtocolException("The Ollama decision response is not valid JSON.", ex);
+            throw new InvalidOperationException("The Ollama decision response is not valid JSON.", ex);
         }
 
         if (root.ValueKind != JsonValueKind.Object ||
             !root.TryGetProperty("answers", out JsonElement answersElement) || answersElement.ValueKind != JsonValueKind.Object)
         {
-            throw new DecisionProtocolException("The Ollama decision response has no answers object.");
+            throw new InvalidOperationException("The Ollama decision response has no answers object.");
         }
 
         Dictionary<string, JsonElement> nativeAnswers = new(StringComparer.Ordinal);
@@ -287,7 +278,7 @@ public sealed class OllamaDecisionClient : IDecisionClient
         {
             if (!nativeAnswers.TryAdd(property.Name, property.Value))
             {
-                throw new DecisionProtocolException($"The Ollama decision response answers question '{property.Name}' more than once.");
+                throw new InvalidOperationException($"The Ollama decision response answers question '{property.Name}' more than once.");
             }
         }
 
@@ -296,7 +287,7 @@ public sealed class OllamaDecisionClient : IDecisionClient
         {
             if (!nativeAnswers.TryGetValue(question.Id, out JsonElement native))
             {
-                throw new DecisionProtocolException($"The Ollama decision response does not answer question '{question.Id}'.");
+                throw new InvalidOperationException($"The Ollama decision response does not answer question '{question.Id}'.");
             }
 
             DecisionAnswer answer;
@@ -307,12 +298,12 @@ public sealed class OllamaDecisionClient : IDecisionClient
                     (BinaryDecisionQuestion, "noul") => new BinaryDecisionAnswer(question.Id, GetNumber(native, "noul")),
                     (ChoiceDecisionQuestion choice, "choice") => FromChoiceAnswer(choice, native),
                     (ScoreDecisionQuestion score, "score") => FromScoreAnswer(score, native),
-                    _ => throw new DecisionProtocolException($"The Ollama decision answer for question '{question.Id}' does not match the question kind."),
+                    _ => throw new InvalidOperationException($"The Ollama decision answer for question '{question.Id}' does not match the question kind."),
                 };
             }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+            catch (Exception ex) when (ex is ArgumentException or FormatException)
             {
-                throw new DecisionProtocolException($"The Ollama decision answer for question '{question.Id}' is invalid: {ex.Message}", ex);
+                throw new InvalidOperationException($"The Ollama decision answer for question '{question.Id}' is invalid: {ex.Message}", ex);
             }
 
             answer.RawRepresentation = native;
@@ -321,7 +312,7 @@ public sealed class OllamaDecisionClient : IDecisionClient
 
         if (nativeAnswers.Count != answers.Count)
         {
-            throw new DecisionProtocolException("The Ollama decision response contains answers for questions that were not asked.");
+            throw new InvalidOperationException("The Ollama decision response contains answers for questions that were not asked.");
         }
 
         return new DecisionResponse(answers)
@@ -368,7 +359,7 @@ public sealed class OllamaDecisionClient : IDecisionClient
         {
             if (property.Value.ValueKind != JsonValueKind.Number || !reported.TryAdd(property.Name, property.Value.GetDouble()))
             {
-                throw new DecisionProtocolException($"The Ollama decision answer for question '{questionId}' reports option '{property.Name}' more than once or without a number.");
+                throw new InvalidOperationException($"The Ollama decision answer for question '{questionId}' reports option '{property.Name}' more than once or without a number.");
             }
         }
 
@@ -386,7 +377,7 @@ public sealed class OllamaDecisionClient : IDecisionClient
 
         if (matched != reported.Count)
         {
-            throw new DecisionProtocolException($"The Ollama decision answer for question '{questionId}' reports options that were not requested.");
+            throw new InvalidOperationException($"The Ollama decision answer for question '{questionId}' reports options that were not requested.");
         }
 
         return probabilities;
