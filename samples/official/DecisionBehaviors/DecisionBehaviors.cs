@@ -1,5 +1,5 @@
-#:package Microsoft.Extensions.AI@11.0.0-decisions.4
-#:package Microsoft.Extensions.AI.OpenAI@11.0.0-decisions.4
+#:package Microsoft.Extensions.AI@11.1.0
+#:package Microsoft.Extensions.AI.OpenAI@11.1.0
 #:package Azure.Identity@1.17.1
 #:property TargetFramework=net10.0
 #:property PublishAot=false

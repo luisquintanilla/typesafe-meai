@@ -1,7 +1,7 @@
-# Decision API behaviors (proposed Microsoft.Extensions.AI API)
+# Decision API behaviors (Microsoft.Extensions.AI decision API)
 
-This file-based app runs the proposed decision API from dotnet/extensions#7796, through the OpenAI adapter in
-dotnet/extensions#7957, against an Azure OpenAI decision deployment. It covers the behaviors that the
+This file-based app runs the experimental decision API from Microsoft.Extensions.AI 11.1.0, through the OpenAI adapter in
+Microsoft.Extensions.AI.OpenAI 11.1.0, against an Azure OpenAI decision deployment. It covers the behaviors that the
 [Azure OpenAI sample](../AzureOpenAI/README.md) does not:
 
 - local argument checks: content passed as typed state, `AsAIFunction` with an `AIContent` `TState`, and selecting a
@@ -21,8 +21,8 @@ Each run reports which questions went unanswered. Nothing is simulated.
 
 ## Run
 
-Build the packages first, as described in the [Azure OpenAI sample](../AzureOpenAI/README.md#build-the-packages).
-Then sign in with an identity that has access to the resource, and run:
+Packages restore from nuget.org (see the [Azure OpenAI sample](../AzureOpenAI/README.md#packages)).
+Sign in with an identity that has access to the resource, and run:
 
 ```powershell
 $env:AZURE_OPENAI_ENDPOINT = "https://<resource>.cognitiveservices.azure.com/"

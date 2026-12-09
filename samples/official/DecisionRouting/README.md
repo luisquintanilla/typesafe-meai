@@ -1,4 +1,4 @@
-# Decision routing with `RoutingChatClient` (proposed MEAI API)
+# Decision routing with `RoutingChatClient` (Microsoft.Extensions.AI decision API)
 
 A decision model picks the chat client for each request. `RoutingChatClient.Create`
 (experimental, `MEAI001`) calls an async selector per request. The selector asks an
@@ -43,8 +43,8 @@ are not disposed separately because disposing either would dispose the shared cl
 
 ## Run
 
-Uses the locally built `11.0.0-decisions.4` packages; see the
-[Azure OpenAI sample](../AzureOpenAI/README.md) for the feed and Entra setup.
+Uses Microsoft.Extensions.AI 11.1.0 from nuget.org; see the
+[Azure OpenAI sample](../AzureOpenAI/README.md) for packages and Entra setup.
 
 ```powershell
 $env:AZURE_OPENAI_ENDPOINT = 'https://<resource>.cognitiveservices.azure.com/'
@@ -58,7 +58,7 @@ to `deep` (high effort only) for comparison.
 
 ## Live output
 
-Azure OpenAI, Entra auth, `11.0.0-decisions.3`. One run, 185.6 s wall clock
+Azure OpenAI, Entra auth, prerelease `11.0.0-decisions.3` packages. One run, 185.6 s wall clock
 including build. Verbatim:
 
 ```text
@@ -95,7 +95,7 @@ Routed:    91.3 s; chat tokens 388 in, 1672 out (1047 reasoning); decision token
 High only: 85.7 s; chat tokens 388 in, 2207 out (1584 reasoning); decision tokens 0 in
 ```
 
-A rerun on `11.0.0-decisions.4` (156.7 s wall clock) made the same routing choices (P(deep) 0, 0, 0, 3, 98, 100, 96%,
+A rerun on prerelease `11.0.0-decisions.4` (156.7 s wall clock) made the same routing choices (P(deep) 0, 0, 0, 3, 98, 100, 96%,
 image-only to the default). The totals came out the other way:
 
 ```text
@@ -105,6 +105,16 @@ High only: 62.1 s; chat tokens 388 in, 1460 out (810 reasoning); decision tokens
 
 Most of the difference is the migration plan, which runs at high effort on both paths: 946 reasoning tokens and 40 s
 routed versus 322 tokens and 19 s high-only. The greeting spent 0 reasoning tokens at high effort this time.
+
+A rerun on the released 11.1.0 packages (131 s wall clock including build) again made the same routing choices
+(P(deep) 0, 0, 0, 8, 99, 100, 96%, image-only to the default):
+
+```text
+Routed:    68.8 s; chat tokens 388 in, 1353 out (711 reasoning); decision tokens 1324 in
+High only: 59.5 s; chat tokens 388 in, 1676 out (1033 reasoning); decision tokens 0 in
+```
+
+This time routing saved 323 output tokens and 322 reasoning tokens, and was still slower end to end.
 
 ## What this run shows (and doesn't)
 

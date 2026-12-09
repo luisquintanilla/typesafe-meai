@@ -1,4 +1,4 @@
-# Decision models as evaluation judges (proposed MEAI API)
+# Decision models as evaluation judges (Microsoft.Extensions.AI decision API)
 
 Most evaluation checks are closed questions. Is this response coherent, on a 1–5 scale?
 Does it follow the refund policy, yes or no? A decision model answers questions like these
@@ -9,7 +9,7 @@ and runs them through the standard reporting workflow, which writes the usual HT
 
 The idea comes from the Foundry post
 [Microsoft-Decision-1 as a judge in Foundry Evaluations](https://techcommunity.microsoft.com/blog/azure-ai-foundry-blog/microsoft-decision-1-as-a-judge-in-foundry-evaluations/4572676).
-This sample uses only the providers in this repository: the proposed OpenAI decisions adapter,
+This sample uses the experimental decision API and OpenAI decisions adapter from Microsoft.Extensions.AI 11.1.0,
 running against an Azure OpenAI decision deployment (`gpt-6-luna`).
 
 ## How it works
@@ -60,8 +60,7 @@ Azure one.
 
 ## Run it
 
-From the repository root, after building the local packages with
-`eng\build-official-decision-packages.ps1` (see [the Azure OpenAI sample](../AzureOpenAI/README.md)):
+From the repository root (see [the Azure OpenAI sample](../AzureOpenAI/README.md) for packages and sign-in):
 
 ```powershell
 az login
@@ -77,8 +76,8 @@ Results go to `artifacts\decision-judge`, along with `report.html`. Authenticati
 
 The six request/response pairs are invented to show a range of cases, not to measure
 accuracy: a good refund reply, a refund promised with no ticket, an off-topic case for the
-policy, a terse reply, a self-contradiction and word salad. Output of one run (11.0.0-decisions.4,
-`gpt-6-luna`), verbatim:
+policy, a terse reply, a self-contradiction and word salad. Output of one run (recorded on the
+prerelease 11.0.0-decisions.4 packages, `gpt-6-luna`), verbatim:
 
 ```text
 == refund-with-ticket
@@ -119,7 +118,8 @@ Things to notice:
 - **The probabilities show how confident each verdict is.** `refund-promise-without-ticket`
   reads well (level 5 at 0.66, level 4 at 0.33) but plainly breaks the policy (P(compliant) 0.00).
   `word-salad` lands on level 1 by a hair (0.51 vs 0.48 for level 2). In an earlier run the same
-  input landed on level 2, which is what you'd expect from a near tie.
+  input landed on level 2, which is what you'd expect from a near tie. A rerun on the released 11.1.0
+  packages also put it on level 2 (0.64 vs 0.33 for level 1); every other verdict matched the run above.
 - **Not applicable is separate from failed.** The policy check is skipped for answers that
   don't mention a refund, so the off-topic cases neither pass nor fail.
 - **Strictness is a number.** Raise the policy threshold to 0.9, or require coherence level 5,
@@ -155,6 +155,4 @@ The screenshots were taken with headless Edge over the Chrome DevTools Protocol.
 - **There's no "not applicable" status.** The sample uses `Inconclusive`, not failed, with no value.
 - **The report shows `Reason` under "What this measures?"** For these evaluators, that heading
   shows the rule that produced the verdict.
-- **Package versions.** Evaluation 11.0.x requires stable Microsoft.Extensions.AI.Abstractions
-  11.0.x, which the local `11.0.0-decisions.4` prerelease packages don't satisfy. The sample
-  uses Evaluation 10.11.1, which works with them.
+- **Package versions.** The sample uses Microsoft.Extensions.AI.Evaluation.Reporting 11.1.0, the same release as the decision API.
