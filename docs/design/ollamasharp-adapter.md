@@ -13,15 +13,15 @@ Start with the [all-three-kind quickstart](../../samples/quickstarts/OllamaSharp
 | Existing custom-provider baseline | `04afdaee7892d362893502bea0a3b165d3b1b318` |
 | SDK | OllamaSharp NuGet **5.5.0**, source `135abcc3e31ac6a1ec535ff4c891e11ed1328df4` |
 | Server protocol/compiler | Ollama **v0.35.0**, `cc4069396f3ad2c370c53eed2e4a42ac13adab84` |
-| Framework/MEAI | net10.0; full Microsoft.Extensions.AI and Abstractions **10.10.0** |
+| Framework/MEAI | net10.0; full Microsoft.Extensions.AI and Abstractions **11.1.0** |
 
 The actual released package, not just repository source, is restored and used
 by the offline proof. Its net10.0 group requires full MEAI and Abstractions
->=10.8.0; both resolve to 10.10.0. The resolved runtime closure is three private
-packages (`DecisionInference.OllamaSharp`, SystemOne, Abstractions) and eight
-external packages: OllamaSharp 5.5.0, MEAI/Abstractions 10.10.0, Caching.Abstractions,
-DependencyInjection.Abstractions, Logging.Abstractions, Primitives and
-System.Numerics.Tensors 10.0.12. The managed Tensors dependency comes from MEAI,
+>=10.8.0; both resolve to the central 11.1.0 pin. The resolved runtime closure is three private
+packages (`DecisionInference.OllamaSharp`, SystemOne, Abstractions) and nine
+external packages: OllamaSharp 5.5.0, MEAI/Abstractions 11.1.0, Caching.Abstractions,
+DependencyInjection.Abstractions, Logging.Abstractions, Primitives,
+System.Diagnostics.DiagnosticSource and System.Numerics.Tensors 11.0.1. The managed Tensors dependency comes from MEAI,
 not TensorSharp/model/native inference. The SDK also contains a source-generator
 analyzer. No ONNX/tokenizer/native assets or model files belong to this graph.
 

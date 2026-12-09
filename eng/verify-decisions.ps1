@@ -17,7 +17,7 @@ try {
         & dotnet @args
         if ($LASTEXITCODE -ne 0) { throw "Decision verification dotnet command failed: $LASTEXITCODE." }
     }
-    $baseline = "bc2f307ed2b7e8c5ea0eac5e95dabeb4868b7c19"
+    $baseline = "4ec68a388ce728ebb0598a7ea56a9a9318a11d7f"
     $readmeProjects = @("src/TypeSafe.MEAI/TypeSafe.MEAI.csproj", "src/TypeSafe.MEAI.Evaluation/TypeSafe.MEAI.Evaluation.csproj")
     # The root landing page may change; the chat projects permit only the exact README item substitution below.
     $preserved = @(git ls-tree -r --name-only $baseline | Where-Object {
@@ -539,7 +539,7 @@ internal partial class StateJson : JsonSerializerContext;
         Run-DotNet restore $ollamaProject --configfile (Join-Path $ollamaOnly "NuGet.config") --packages $ollamaCache --verbosity quiet
         $ollamaAssets = Get-Content (Join-Path $ollamaOnly "obj\project.assets.json") -Raw | ConvertFrom-Json
         $expectedOllamaClosure = @("DecisionInference.Ollama/0.1.0-private.1", "DecisionInference.SystemOne/0.1.0-private.1",
-            "DecisionInference.Abstractions/0.1.0-private.1", "Microsoft.Extensions.AI.Abstractions/10.10.0")
+            "DecisionInference.Abstractions/0.1.0-private.1", "Microsoft.Extensions.AI.Abstractions/11.1.0")
         if (@($ollamaAssets.libraries.PSObject.Properties | Where-Object { $_.Value.type -ne "package" }).Count -or
             @(Compare-Object $expectedOllamaClosure @($ollamaAssets.libraries.PSObject.Properties.Name)).Count) {
             throw "Ollama-only consumer differs from its exact native-free package closure."
